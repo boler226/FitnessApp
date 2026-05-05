@@ -16,10 +16,10 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 class UserPreferences(private val context: Context) {
 
     companion object Keys {
-        val USER_NAME       = stringPreferencesKey("user_name")
-        val SORT_MODE       = stringPreferencesKey("sort_mode")        // режим сортування
-        val SHOW_CALORIES   = booleanPreferencesKey("show_calories")   // показувати калорії
-        val DEFAULT_CATEGORY= stringPreferencesKey("default_category") // фільтр за замовч.
+        val USER_NAME = stringPreferencesKey("user_name")
+        val SORT_MODE = stringPreferencesKey("sort_mode") // режим сортування
+        val SHOW_CALORIES = booleanPreferencesKey("show_calories") // показувати калорії
+        val DEFAULT_CATEGORY = stringPreferencesKey("default_category") // фільтр за замовч.
     }
 
     // Читання через Flow (Завдання 1)

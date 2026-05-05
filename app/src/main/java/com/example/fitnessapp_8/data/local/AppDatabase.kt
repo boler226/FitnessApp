@@ -9,7 +9,7 @@ import androidx.room.RoomDatabase
 // щоб уникнути одночасного відкриття кількох з'єднань до файлу бази
 @Database(
     entities = [WorkoutEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -26,7 +26,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "fitness_database"
-                ).build().also { INSTANCE = it }
+                ) .build().also { INSTANCE = it }
             }
         }
     }

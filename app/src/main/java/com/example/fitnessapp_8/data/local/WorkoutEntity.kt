@@ -14,5 +14,6 @@ data class WorkoutEntity(
     val calories: Int,
     val description: String,
     // Завдання 3 — поле isFavorite є частиною запису в базі
-    val isFavorite: Boolean = false
+    val isFavorite: Boolean = false,
+    val apiId: String? = null
 )

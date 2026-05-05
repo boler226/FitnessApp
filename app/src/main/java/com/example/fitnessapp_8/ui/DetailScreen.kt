@@ -61,13 +61,17 @@ fun DetailScreen(
             }
             is DetailUiState.Error -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Icon(Icons.Default.Warning, contentDescription = null,
                             tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(48.dp))
-                        Spacer(modifier = Modifier.height(12.dp))
                         Text(state.message, style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center)
+                        // ★ Завдання 5 — кнопка "Повторити"
+                        Button(onClick = { vm.retry() }) {
+                            Text("Повторити")
+                        }
                     }
                 }
             }

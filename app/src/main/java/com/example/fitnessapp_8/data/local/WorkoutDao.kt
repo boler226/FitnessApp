@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.Flow
 // Завдання 2 — @Dao, SQL-запити перевіряються під час компіляції
 @Dao
 interface WorkoutDao {
+    @Query("DELETE FROM workouts")
+    suspend fun clearAll()
 
     // Повертає Flow — реактивне оновлення UI при зміні бази (Завдання 2)
     @Query("SELECT * FROM workouts ORDER BY name ASC")
