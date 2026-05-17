@@ -129,11 +129,43 @@ class ListViewModel(
     }
 }
 
+data class WorkoutFormState(
+    val name: String        = "",
+    val category: String    = "",
+    val duration: String    = "",
+    val calories: String    = "",
+    val description: String = "",
+    val videoUrl: String    = "",
+    val intensity: Float    = 1f,
+    val isOutdoor: Boolean  = false,
+
+    // Помилки (null = немає помилки)
+    val nameError: String?        = null,
+    val categoryError: String?    = null,
+    val durationError: String?    = null,
+    val caloriesError: String?    = null,
+    val videoUrlError: String?    = null,
+
+    // Чи торкались поля (щоб не показувати помилки одразу)
+    val nameTouched: Boolean     = false,
+    val categoryTouched: Boolean = false,
+    val durationTouched: Boolean = false,
+    val caloriesTouched: Boolean = false,
+    val videoUrlTouched: Boolean = false,
+) {
+    val isValid: Boolean get() =
+        nameError == null && categoryError == null &&
+                durationError == null && caloriesError == null &&
+                videoUrlError == null &&
+                name.isNotBlank() && category.isNotBlank() &&
+                duration.isNotBlank() && calories.isNotBlank()
+}
+
 sealed interface AddWorkoutState {
     data object Idle : AddWorkoutState
     data object Loading : AddWorkoutState
     data object Success : AddWorkoutState
-    data class Error(val message: String) : AddWorkoutState
+    data class  Error(val message: String) : AddWorkoutState
 }
 
 class AddWorkoutViewModel(private val repository: WorkoutRepository) : ViewModel() {
@@ -141,19 +173,124 @@ class AddWorkoutViewModel(private val repository: WorkoutRepository) : ViewModel
     private val _state = MutableStateFlow<AddWorkoutState>(AddWorkoutState.Idle)
     val state: StateFlow<AddWorkoutState> = _state.asStateFlow()
 
-    // Завдання 4 — POST /workouts
-    fun addWorkout(name: String, category: String, duration: Int, calories: Int, description: String) {
+    private val _form = MutableStateFlow(WorkoutFormState())
+    val form: StateFlow<WorkoutFormState> = _form.asStateFlow()
+
+    // Оновлення полів
+
+    fun onNameChange(v: String) {
+        _form.value = _form.value.copy(name = v, nameTouched = true,
+            nameError = validateName(v))
+    }
+
+    fun onCategoryChange(v: String) {
+        _form.value = _form.value.copy(category = v, categoryTouched = true,
+            categoryError = validateCategory(v))
+    }
+
+    fun onDurationChange(v: String) {
+        _form.value = _form.value.copy(duration = v, durationTouched = true,
+            durationError = validateDuration(v))
+    }
+
+    fun onCaloriesChange(v: String) {
+        _form.value = _form.value.copy(calories = v, caloriesTouched = true,
+            caloriesError = validateCalories(v))
+    }
+
+    fun onDescriptionChange(v: String) {
+        _form.value = _form.value.copy(description = v)
+    }
+
+    fun onVideoUrlChange(v: String) {
+        _form.value = _form.value.copy(videoUrl = v, videoUrlTouched = true,
+            videoUrlError = validateUrl(v))
+    }
+
+    fun onIntensityChange(v: Float) {
+        _form.value = _form.value.copy(intensity = v)
+    }
+
+    fun onOutdoorChange(v: Boolean) {
+        _form.value = _form.value.copy(isOutdoor = v)
+    }
+
+    // Завдання 3 — валідація при втраті фокусу
+    fun onNameFocusLost() { _form.value = _form.value.copy(nameTouched = true,
+        nameError = validateName(_form.value.name)) }
+    fun onCategoryFocusLost() { _form.value = _form.value.copy(categoryTouched = true,
+        categoryError = validateCategory(_form.value.category)) }
+    fun onDurationFocusLost() { _form.value = _form.value.copy(durationTouched = true,
+        durationError = validateDuration(_form.value.duration)) }
+    fun onCaloriesFocusLost() { _form.value = _form.value.copy(caloriesTouched = true,
+        caloriesError = validateCalories(_form.value.calories)) }
+    fun onVideoUrlFocusLost() { _form.value = _form.value.copy(videoUrlTouched = true,
+        videoUrlError = validateUrl(_form.value.videoUrl)) }
+
+    // Правила валідації
+
+    private fun validateName(v: String): String? = when {
+        v.isBlank()    -> "Назва не може бути порожньою"
+        v.length < 3   -> "Мінімум 3 символи"
+        else           -> null
+    }
+
+    private fun validateCategory(v: String): String? =
+        if (v.isBlank()) "Оберіть категорію" else null
+
+    private fun validateDuration(v: String): String? {
+        val n = v.toIntOrNull() ?: return "Введіть число"
+        return if (n < 1 || n > 300) "Від 1 до 300 хвилин" else null
+    }
+
+    private fun validateCalories(v: String): String? {
+        val n = v.toIntOrNull() ?: return "Введіть число"
+        return if (n < 1 || n > 5000) "Від 1 до 5000 ккал" else null
+    }
+
+    // Завдання 3 — валідація URL за regex
+    private fun validateUrl(v: String): String? {
+        if (v.isBlank()) return null
+        val pattern = Regex("^(https?://).+")
+        return if (!pattern.matches(v)) "Некоректний URL (має починатись з http:// або https://)" else null
+    }
+
+    // Завдання 4 — валідація всього перед сабмітом
+    fun submit() {
+        val f = _form.value
+        // Примусово торкаємось всіх полів
+        _form.value = f.copy(
+            nameTouched     = true, nameError     = validateName(f.name),
+            categoryTouched = true, categoryError = validateCategory(f.category),
+            durationTouched = true, durationError = validateDuration(f.duration),
+            caloriesTouched = true, caloriesError = validateCalories(f.calories),
+            videoUrlTouched = true, videoUrlError = validateUrl(f.videoUrl),
+        )
+        if (!_form.value.isValid) return
+
         viewModelScope.launch {
             _state.value = AddWorkoutState.Loading
             try {
-                val dto = WorkoutDto(
-                    name = name,
-                    category = category,
-                    duration = duration,
-                    calories = calories,
-                    description = description
+                val intensityLabel = when {
+                    f.intensity <= 1f -> "Легка"
+                    f.intensity <= 2f -> "Середня"
+                    else -> "Висока"
+                }
+                val desc = buildString {
+                    if (f.description.isNotBlank()) append(f.description)
+                    append(" | Інтенсивність: $intensityLabel")
+                    if (f.isOutdoor) append(" | На вулиці")
+                    if (f.videoUrl.isNotBlank()) append(" | Відео: ${f.videoUrl}")
+                }
+                repository.createWorkout(
+                    WorkoutDto(
+                        name        = f.name,
+                        category    = f.category,
+                        duration    = f.duration.toInt(),
+                        calories    = f.calories.toInt(),
+                        description = desc.trim()
+                    )
                 )
-                repository.createWorkout(dto)
                 _state.value = AddWorkoutState.Success
             } catch (e: Exception) {
                 _state.value = AddWorkoutState.Error(e.message ?: "Помилка збереження")

@@ -4,6 +4,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -25,31 +28,41 @@ object Routes {
     const val ENTER_NAME = "enter_name"
     const val MAIN = "main"
     const val DETAIL = "detail/{workoutId}"
-    const val ADD_WORKOUT = "add_workout" // новий маршрут
+    const val ADD_WORKOUT = "add_workout"
 
     fun detail(id: Int) = "detail/$id"
 }
 
 class MainActivity : ComponentActivity() {
+    @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val db = AppDatabase.getInstance(this)
-        // Передаємо і DAO, і Retrofit API
-        val repository = WorkoutRepository(db.workoutDao(),RetrofitClient.api)
-        val prefs = UserPreferences(this)
+        val db         = AppDatabase.getInstance(this)
+        val repository = WorkoutRepository(db.workoutDao(), RetrofitClient.api)
+        val prefs      = UserPreferences(this)
 
         enableEdgeToEdge()
         setContent {
             AppTheme {
-                AppNavigation(repository = repository, prefs = prefs)
+                // Завдання 1, 5 — отримуємо клас розміру екрану
+                val windowSizeClass = calculateWindowSizeClass(this).widthSizeClass
+                AppNavigation(
+                    repository = repository,
+                    prefs = prefs,
+                    windowSizeClass = windowSizeClass
+                )
             }
         }
     }
 }
 
 @Composable
-fun AppNavigation(repository: WorkoutRepository, prefs: UserPreferences) {
+fun AppNavigation(
+    repository: WorkoutRepository,
+    prefs: UserPreferences,
+    windowSizeClass: WindowWidthSizeClass
+) {
     val navController = rememberNavController()
 
     val settingsVm: SettingsViewModel = viewModel(
@@ -71,7 +84,8 @@ fun AppNavigation(repository: WorkoutRepository, prefs: UserPreferences) {
                 navController = navController,
                 repository = repository,
                 prefs = prefs,
-                settingsVm = settingsVm
+                settingsVm = settingsVm,
+                windowSizeClass = windowSizeClass   // Завдання 1
             )
         }
         composable(
@@ -79,11 +93,18 @@ fun AppNavigation(repository: WorkoutRepository, prefs: UserPreferences) {
             arguments = listOf(navArgument("workoutId") { type = NavType.IntType })
         ) { backStack ->
             val id = backStack.arguments?.getInt("workoutId") ?: 0
-            DetailScreen(navController = navController, workoutId = id, repository = repository)
+            DetailScreen(
+                navController = navController,
+                workoutId = id,
+                repository = repository
+            )
         }
-        // Завдання 4 — екран додавання
         composable(Routes.ADD_WORKOUT) {
-            AddWorkoutScreen(navController = navController, repository = repository)
+            AddWorkoutScreen(
+                navController = navController,
+                repository = repository,
+                windowSizeClass = windowSizeClass   // Завдання 5
+            )
         }
     }
 }

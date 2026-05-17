@@ -8,7 +8,6 @@ import retrofit2.converter.gson.GsonConverterFactory
 // Завдання 1 — Retrofit singleton з логуванням
 object RetrofitClient {
 
-    // Заміни на свій MockAPI URL
     private const val BASE_URL = "https://69fa2539c509a40d3aa3f828.mockapi.io/api/v1/"
 
     private val logging = HttpLoggingInterceptor().apply {

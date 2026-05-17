@@ -31,6 +31,7 @@ fun DetailScreen(
     navController: NavController,
     workoutId: Int,
     repository: WorkoutRepository,
+    showBackButton: Boolean = true,   // новий параметр
     vm: DetailViewModel = viewModel(factory = DetailViewModel.Factory(workoutId, repository))
 ) {
     val uiState by vm.uiState.collectAsStateWithLifecycle()
@@ -43,9 +44,12 @@ fun DetailScreen(
                 .statusBarsPadding()
                 .padding(horizontal = 8.dp, vertical = 12.dp)
         ) {
-            IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Назад",
-                    tint = MaterialTheme.colorScheme.onPrimary)
+            // кнопка "Назад" лише на телефоні
+            if (showBackButton) {
+                IconButton(onClick = { navController.popBackStack() }) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Назад",
+                        tint = MaterialTheme.colorScheme.onPrimary)
+                }
             }
             Text("Деталі тренування",
                 modifier = Modifier.align(Alignment.Center),
@@ -68,7 +72,7 @@ fun DetailScreen(
                         Text(state.message, style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center)
-                        // ★ Завдання 5 — кнопка "Повторити"
+                        // Завдання 5 — кнопка "Повторити"
                         Button(onClick = { vm.retry() }) {
                             Text("Повторити")
                         }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -20,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import androidx.navigation.compose.rememberNavController
 import com.example.fitnessapp_8.Routes
 import com.example.fitnessapp_8.data.local.WorkoutEntity
 import com.example.fitnessapp_8.data.preferences.UserPreferences
@@ -34,11 +36,12 @@ fun MainScreen(
     navController: NavController,
     repository: WorkoutRepository,
     prefs: UserPreferences,
-    settingsVm: SettingsViewModel
+    settingsVm: SettingsViewModel,
+    windowSizeClass: WindowWidthSizeClass       // Завдання 1
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf(
-        Triple("Список", Icons.Default.List,   0),
+        Triple("Список",  Icons.Default.List,   0),
         Triple("Профіль", Icons.Default.Person, 1),
     )
 
@@ -60,9 +63,10 @@ fun MainScreen(
             when (selectedTab) {
                 0 -> ListTab(
                     onItemClick = { navController.navigate(Routes.detail(it)) },
-                    onAddClick  = { navController.navigate(Routes.ADD_WORKOUT) },
-                    repository  = repository,
-                    prefs       = prefs
+                    onAddClick = { navController.navigate(Routes.ADD_WORKOUT) },
+                    repository = repository,
+                    prefs = prefs,
+                    windowSizeClass = windowSizeClass
                 )
                 1 -> SettingsTab(settingsVm = settingsVm)
             }
@@ -87,51 +91,43 @@ fun TabHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                title,
+            Text(title,
                 style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onPrimary
-            )
-
+                color = MaterialTheme.colorScheme.onPrimary)
             IconButton(onClick = onReload) {
-                Icon(
-                    Icons.Default.Refresh,
-                    contentDescription = "Оновити",
-                    tint = MaterialTheme.colorScheme.onPrimary
-                )
+                Icon(Icons.Default.Refresh, contentDescription = "Оновити",
+                    tint = MaterialTheme.colorScheme.onPrimary)
             }
         }
     }
 }
 
-// Завдання 3 + 4 + 5 — ListTab з мережею, FAB, офлайн-банером, Snackbar
 @Composable
 fun ListTab(
     onItemClick: (Int) -> Unit,
     onAddClick: () -> Unit,
     repository: WorkoutRepository,
     prefs: UserPreferences,
+    windowSizeClass: WindowWidthSizeClass,      // Завдання 1
     vm: ListViewModel = viewModel(factory = ListViewModel.Factory(repository, prefs))
 ) {
     val workouts by vm.displayedWorkouts.collectAsStateWithLifecycle()
     val networkState by vm.networkState.collectAsStateWithLifecycle()
     val showFavOnly by vm.showFavoritesOnly.collectAsStateWithLifecycle()
     val snackbarMsg by vm.snackbarMessage.collectAsStateWithLifecycle()
-
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Завдання 5 — Snackbar для CRUD-помилок
+    // Завдання 1 — який елемент відкритий у правій панелі на планшеті
+    var selectedId by rememberSaveable { mutableStateOf<Int?>(null) }
+    val isExpanded = windowSizeClass == WindowWidthSizeClass.Expanded
+
     LaunchedEffect(snackbarMsg) {
-        snackbarMsg?.let {
-            snackbarHostState.showSnackbar(it)
-            vm.clearSnackbar()
-        }
+        snackbarMsg?.let { snackbarHostState.showSnackbar(it); vm.clearSnackbar() }
     }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            // Завдання 4 — FAB для переходу на AddWorkoutScreen
             FloatingActionButton(onClick = onAddClick) {
                 Icon(Icons.Default.Add, contentDescription = "Додати тренування")
             }
@@ -143,11 +139,9 @@ fun ListTab(
                 .padding(innerPadding)
                 .background(MaterialTheme.colorScheme.background)
         ) {
-            TabHeader(
-                title = "Тренування",
-                onReload = { vm.loadWorkouts() }
-            )
-            // Завдання 5 — офлайн-банер
+            TabHeader(title = "Тренування", onReload = { vm.loadWorkouts() })
+
+            // Офлайн-банер
             if (networkState == NetworkState.Offline) {
                 Box(
                     modifier = Modifier
@@ -155,38 +149,33 @@ fun ListTab(
                         .background(Color(0xFFFFF3CD))
                         .padding(horizontal = 16.dp, vertical = 6.dp)
                 ) {
-                    Text(
-                        "Офлайн-режим — відображаються кешовані дані",
+                    Text("Офлайн-режим — відображаються кешовані дані",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF856404)
-                    )
+                        color = Color(0xFF856404))
                 }
             }
 
-            // Завдання 5 — повний екран помилки з кнопкою "Повторити"
+            // Екран помилки з кнопкою "Повторити"
             if (networkState is NetworkState.Error) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         Icon(Icons.Default.WifiOff, contentDescription = null,
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(48.dp))
-                        Text(
-                            (networkState as NetworkState.Error).message,
+                        Text((networkState as NetworkState.Error).message,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 32.dp)
-                        )
-                        Button(onClick = { vm.loadWorkouts() }) {
-                            Text("Повторити")
-                        }
+                            modifier = Modifier.padding(horizontal = 32.dp))
+                        Button(onClick = { vm.loadWorkouts() }) { Text("Повторити") }
                     }
                 }
                 return@Column
             }
 
-            // Індикатор завантаження
             if (networkState == NetworkState.Loading) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
@@ -205,11 +194,9 @@ fun ListTab(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.clickable { vm.toggleShowFavorites() }
                 )
-                Text(
-                    "Знайдено: ${workouts.size}",
+                Text("Знайдено: ${workouts.size}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             if (workouts.isEmpty() && networkState != NetworkState.Loading) {
@@ -223,19 +210,70 @@ fun ListTab(
                     )
                 }
             } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp,
-                        top = 4.dp, bottom = 80.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(workouts, key = { it.apiId ?: it.id })  { workout ->
-                        WorkoutListCard(
-                            workout         = workout,
-                            onClick         = { onItemClick(workout.id) },
-                            onFavoriteClick = { vm.toggleFavorite(workout) },
-                            // Завдання 4 — видалення через API
-                            onDeleteClick   = { vm.deleteWorkout(workout) }
-                        )
+                // Завдання 1 — two-pane на планшеті, звичайний список на телефоні
+                if (isExpanded) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+
+                        // Ліва панель — список
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(
+                                start = 16.dp, end = 8.dp, top = 4.dp, bottom = 80.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(workouts, key = { it.apiId ?: it.id }) { workout ->
+                                WorkoutListCard(
+                                    workout = workout,
+                                    onClick = { selectedId = workout.id },
+                                    onFavoriteClick = { vm.toggleFavorite(workout) },
+                                    onDeleteClick = { vm.deleteWorkout(workout) },
+                                    isSelected = selectedId == workout.id
+                                )
+                            }
+                        }
+
+                        VerticalDivider()
+
+                        // Права панель — деталі або заглушка
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        ) {
+                            if (selectedId != null) {
+                                DetailScreen(
+                                    navController = rememberNavController(),
+                                    workoutId = selectedId!!,
+                                    repository = repository,
+                                    showBackButton = false // ховаємо назад на планшеті
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("Оберіть тренування зі списку",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // Телефон — звичайний список
+                    LazyColumn(
+                        contentPadding = PaddingValues(
+                            start = 16.dp, end = 16.dp, top = 4.dp, bottom = 80.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(workouts, key = { it.apiId ?: it.id }) { workout ->
+                            WorkoutListCard(
+                                workout = workout,
+                                onClick = { onItemClick(workout.id) },
+                                onFavoriteClick = { vm.toggleFavorite(workout) },
+                                onDeleteClick = { vm.deleteWorkout(workout) }
+                            )
+                        }
                     }
                 }
             }
@@ -243,20 +281,25 @@ fun ListTab(
     }
 }
 
-// Завдання 4 — картка з кнопкою видалення
+// Завдання 1 — додано isSelected для підсвітки на планшеті
 @Composable
 fun WorkoutListCard(
     workout: WorkoutEntity,
     onClick: () -> Unit,
     onFavoriteClick: () -> Unit,
-    onDeleteClick: () -> Unit = {}
+    onDeleteClick: () -> Unit = {},
+    isSelected: Boolean = false             // ★
 ) {
-    val categoryColor = FitnessColors.forCategory(workout.category)
+    val categoryColor  = FitnessColors.forCategory(workout.category)
+    val containerColor = if (isSelected)
+        MaterialTheme.colorScheme.primaryContainer
+    else
+        MaterialTheme.colorScheme.surface
 
     Card(
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape    = RoundedCornerShape(14.dp),
+        colors   = CardDefaults.cardColors(containerColor = containerColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
@@ -275,7 +318,8 @@ fun WorkoutListCard(
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(workout.name, style = MaterialTheme.typography.titleSmall,
+                Text(workout.name,
+                    style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface)
                 Text("${workout.category} • ${workout.duration} хв • ${workout.calories} ккал",
                     style = MaterialTheme.typography.bodySmall,
@@ -289,7 +333,6 @@ fun WorkoutListCard(
                     else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            // Завдання 4 — кнопка DELETE
             IconButton(onClick = onDeleteClick) {
                 Icon(Icons.Default.Delete, contentDescription = "Видалити",
                     tint = MaterialTheme.colorScheme.error)
