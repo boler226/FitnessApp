@@ -55,7 +55,9 @@ dependencies {
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     implementation(libs.androidx.compose.material3.window.size.class1)
+    implementation(libs.androidx.compose.animation)
     ksp("androidx.room:room-compiler:2.6.1")
+    implementation("androidx.compose.material:material:1.7.8")
 
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")

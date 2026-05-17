@@ -1,13 +1,29 @@
 package com.example.fitnessapp_8.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.DismissDirection
+import androidx.compose.material.DismissValue
+import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material.SwipeToDismiss
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.pullrefresh.PullRefreshIndicator
+import androidx.compose.material.pullrefresh.pullRefresh
+import androidx.compose.material.pullrefresh.rememberPullRefreshState
+import androidx.compose.material.rememberDismissState
 import androidx.compose.material3.*
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.*
@@ -16,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,15 +54,15 @@ fun MainScreen(
     repository: WorkoutRepository,
     prefs: UserPreferences,
     settingsVm: SettingsViewModel,
-    windowSizeClass: WindowWidthSizeClass       // Завдання 1
+    windowSizeClass: WindowWidthSizeClass
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf(
-        Triple("Список",  Icons.Default.List,   0),
+        Triple("Список", Icons.Default.List, 0),
         Triple("Профіль", Icons.Default.Person, 1),
     )
 
-    Scaffold(
+    androidx.compose.material3.Scaffold(
         bottomBar = {
             NavigationBar {
                 tabs.forEach { (label, icon, index) ->
@@ -75,10 +92,7 @@ fun MainScreen(
 }
 
 @Composable
-fun TabHeader(
-    title: String,
-    onReload: () -> Unit = {}
-) {
+fun TabHeader(title: String, onReload: () -> Unit = {}) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -102,13 +116,14 @@ fun TabHeader(
     }
 }
 
+@OptIn(ExperimentalMaterialApi::class)
 @Composable
 fun ListTab(
     onItemClick: (Int) -> Unit,
     onAddClick: () -> Unit,
     repository: WorkoutRepository,
     prefs: UserPreferences,
-    windowSizeClass: WindowWidthSizeClass,      // Завдання 1
+    windowSizeClass: WindowWidthSizeClass,
     vm: ListViewModel = viewModel(factory = ListViewModel.Factory(repository, prefs))
 ) {
     val workouts by vm.displayedWorkouts.collectAsStateWithLifecycle()
@@ -117,13 +132,18 @@ fun ListTab(
     val snackbarMsg by vm.snackbarMessage.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Завдання 1 — який елемент відкритий у правій панелі на планшеті
     var selectedId by rememberSaveable { mutableStateOf<Int?>(null) }
     val isExpanded = windowSizeClass == WindowWidthSizeClass.Expanded
 
     LaunchedEffect(snackbarMsg) {
         snackbarMsg?.let { snackbarHostState.showSnackbar(it); vm.clearSnackbar() }
     }
+
+    // Завдання 4 — pull-to-refresh стан
+    val pullRefreshState = rememberPullRefreshState(
+        refreshing = networkState == NetworkState.Loading,
+        onRefresh = { vm.loadWorkouts() }
+    )
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -141,7 +161,6 @@ fun ListTab(
         ) {
             TabHeader(title = "Тренування", onReload = { vm.loadWorkouts() })
 
-            // Офлайн-банер
             if (networkState == NetworkState.Offline) {
                 Box(
                     modifier = Modifier
@@ -155,7 +174,6 @@ fun ListTab(
                 }
             }
 
-            // Екран помилки з кнопкою "Повторити"
             if (networkState is NetworkState.Error) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(
@@ -176,11 +194,6 @@ fun ListTab(
                 return@Column
             }
 
-            if (networkState == NetworkState.Loading) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-
-            // Фільтр "лише обрані"
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -210,48 +223,53 @@ fun ListTab(
                     )
                 }
             } else {
-                // Завдання 1 — two-pane на планшеті, звичайний список на телефоні
                 if (isExpanded) {
                     Row(modifier = Modifier.fillMaxSize()) {
-
-                        // Ліва панель — список
-                        LazyColumn(
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(
-                                start = 16.dp, end = 8.dp, top = 4.dp, bottom = 80.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        // Завдання 4 — pull-to-refresh обгортка для лівої панелі
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .pullRefresh(pullRefreshState)
                         ) {
-                            items(workouts, key = { it.apiId ?: it.id }) { workout ->
-                                WorkoutListCard(
-                                    workout = workout,
-                                    onClick = { selectedId = workout.id },
-                                    onFavoriteClick = { vm.toggleFavorite(workout) },
-                                    onDeleteClick = { vm.deleteWorkout(workout) },
-                                    isSelected = selectedId == workout.id
-                                )
+                            LazyColumn(
+                                contentPadding = PaddingValues(
+                                    start = 16.dp, end = 8.dp, top = 4.dp, bottom = 80.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                // Завдання 1 — AnimatedVisibility для кожного елемента
+                                items(workouts, key = { it.apiId ?: it.id }) { workout ->
+                                    AnimatedWorkoutCard(
+                                        workout = workout,
+                                        onClick = { selectedId = workout.id },
+                                        onFavoriteClick = { vm.toggleFavorite(workout) },
+                                        onDeleteClick = { vm.deleteWorkout(workout) },
+                                        onToggleFavoriteFromMenu = { vm.toggleFavorite(workout) },
+                                        isSelected = selectedId == workout.id
+                                    )
+                                }
                             }
+                            // Завдання 4 — індикатор pull-to-refresh
+                            PullRefreshIndicator(
+                                refreshing = networkState == NetworkState.Loading,
+                                state = pullRefreshState,
+                                modifier = Modifier.align(Alignment.TopCenter),
+                                contentColor = MaterialTheme.colorScheme.primary
+                            )
                         }
 
                         VerticalDivider()
 
-                        // Права панель — деталі або заглушка
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                        ) {
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                             if (selectedId != null) {
                                 DetailScreen(
                                     navController = rememberNavController(),
                                     workoutId = selectedId!!,
                                     repository = repository,
-                                    showBackButton = false // ховаємо назад на планшеті
+                                    showBackButton = false
                                 )
                             } else {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
+                                Box(modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center) {
                                     Text("Оберіть тренування зі списку",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -260,20 +278,30 @@ fun ListTab(
                         }
                     }
                 } else {
-                    // Телефон — звичайний список
-                    LazyColumn(
-                        contentPadding = PaddingValues(
-                            start = 16.dp, end = 16.dp, top = 4.dp, bottom = 80.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(workouts, key = { it.apiId ?: it.id }) { workout ->
-                            WorkoutListCard(
-                                workout = workout,
-                                onClick = { onItemClick(workout.id) },
-                                onFavoriteClick = { vm.toggleFavorite(workout) },
-                                onDeleteClick = { vm.deleteWorkout(workout) }
-                            )
+                    // Завдання 4 — pull-to-refresh для телефону
+                    Box(modifier = Modifier.fillMaxSize().pullRefresh(pullRefreshState)) {
+                        LazyColumn(
+                            contentPadding = PaddingValues(
+                                start = 16.dp, end = 16.dp, top = 4.dp, bottom = 80.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(workouts, key = { it.apiId ?: it.id }) { workout ->
+                                AnimatedWorkoutCard(
+                                    workout = workout,
+                                    onClick = { onItemClick(workout.id) },
+                                    onFavoriteClick = { vm.toggleFavorite(workout) },
+                                    onDeleteClick = { vm.deleteWorkout(workout) },
+                                    onToggleFavoriteFromMenu = { vm.toggleFavorite(workout) },
+                                    isSelected = false
+                                )
+                            }
                         }
+                        PullRefreshIndicator(
+                            refreshing = networkState == NetworkState.Loading,
+                            state = pullRefreshState,
+                            modifier = Modifier.align(Alignment.TopCenter),
+                            contentColor = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }
@@ -281,25 +309,131 @@ fun ListTab(
     }
 }
 
-// Завдання 1 — додано isSelected для підсвітки на планшеті
+// Завдання 1, 3, 5 — картка з анімацією появи, swipe-to-dismiss та long press
+@OptIn(ExperimentalMaterialApi::class)
+@Composable
+fun AnimatedWorkoutCard(
+    workout: WorkoutEntity,
+    onClick: () -> Unit,
+    onFavoriteClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+    onToggleFavoriteFromMenu: () -> Unit,
+    isSelected: Boolean = false
+) {
+    // Завдання 5 — стан контекстного меню
+    var showMenu by remember { mutableStateOf(false) }
+
+    // Завдання 3 — swipe-to-dismiss
+    val dismissState = rememberDismissState(
+        confirmStateChange = { dismissValue ->
+            if (dismissValue == DismissValue.DismissedToStart) {
+                onDeleteClick()
+                true
+            } else false
+        }
+    )
+
+    // Завдання 1 — анімація появи елемента
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(animationSpec = tween(300)) +
+                slideInVertically(animationSpec = tween(300)) { it / 2 },
+        exit = fadeOut(animationSpec = tween(200)) +
+                shrinkVertically(animationSpec = tween(200))
+    ) {
+        // Завдання 3 — SwipeToDismiss обгортка
+        SwipeToDismiss(
+            state = dismissState,
+            directions = setOf(DismissDirection.EndToStart),
+            background = {
+                // Червоний фон з іконкою при свайпі
+                val color by animateColorAsState(
+                    targetValue = if (dismissState.dismissDirection == DismissDirection.EndToStart)
+                        MaterialTheme.colorScheme.errorContainer
+                    else Color.Transparent,
+                    label = "swipe_bg"
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(color)
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = "Видалити",
+                        tint = MaterialTheme.colorScheme.onErrorContainer)
+                }
+            },
+            dismissContent = {
+                WorkoutListCard(
+                    workout = workout,
+                    onClick = onClick,
+                    onFavoriteClick = onFavoriteClick,
+                    onDeleteClick = onDeleteClick,
+                    onLongClick = { showMenu = true },
+                    isSelected = isSelected
+                )
+            }
+        )
+    }
+
+    // Завдання 5 — контекстне меню після long press
+    DropdownMenu(
+        expanded = showMenu,
+        onDismissRequest = { showMenu = false }
+    ) {
+        DropdownMenuItem(
+            text = { Text(if (workout.isFavorite) "Прибрати з обраних" else "Додати до обраних") },
+            onClick = { onToggleFavoriteFromMenu(); showMenu = false },
+            leadingIcon = {
+                Icon(
+                    if (workout.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
+                    contentDescription = null
+                )
+            }
+        )
+        DropdownMenuItem(
+            text = { Text("Видалити") },
+            onClick = { onDeleteClick(); showMenu = false },
+            leadingIcon = {
+                Icon(Icons.Default.Delete, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error)
+            }
+        )
+    }
+}
+
 @Composable
 fun WorkoutListCard(
     workout: WorkoutEntity,
     onClick: () -> Unit,
     onFavoriteClick: () -> Unit,
     onDeleteClick: () -> Unit = {},
-    isSelected: Boolean = false             // ★
+    onLongClick: () -> Unit = {},   // Завдання 5
+    isSelected: Boolean = false
 ) {
-    val categoryColor  = FitnessColors.forCategory(workout.category)
+    val categoryColor = FitnessColors.forCategory(workout.category)
     val containerColor = if (isSelected)
         MaterialTheme.colorScheme.primaryContainer
     else
         MaterialTheme.colorScheme.surface
 
     Card(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        shape    = RoundedCornerShape(14.dp),
-        colors   = CardDefaults.cardColors(containerColor = containerColor),
+        modifier = Modifier
+            .fillMaxWidth()
+            // Завдання 5 — long press детектор
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { onClick() },
+                    onLongPress = { onLongClick() }
+                )
+            },
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
