@@ -94,7 +94,8 @@ fun DetailScreen(
                     workout = state.workout,
                     related = state.related,
                     onFavoriteClick = { vm.toggleFavorite(state.workout) },
-                    onRelatedClick = { navController.navigate(Routes.detail(it)) }
+                    onRelatedClick = { navController.navigate(Routes.detail(it)) },
+                    onMediaClick = { navController.navigate(Routes.media(state.workout.id)) }
                 )
             }
         }
@@ -106,7 +107,8 @@ fun DetailContent(
     workout: WorkoutEntity,
     related: List<WorkoutEntity>,
     onFavoriteClick: () -> Unit,
-    onRelatedClick: (Int) -> Unit
+    onRelatedClick: (Int) -> Unit,
+    onMediaClick: () -> Unit
 ) {
     val categoryColor = FitnessColors.forCategory(workout.category)
 
@@ -191,8 +193,18 @@ fun DetailContent(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Завдання 2 — розгортувана секція з анімацією
         ExpandableSection(workout = workout)
+
+        // Завдання 3, 4 — перехід на екран фото та локації
+        Spacer(modifier = Modifier.height(8.dp))
+        Button(
+            onClick = onMediaClick,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Default.CameraAlt, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Фото та локація")
+        }
 
         if (related.isNotEmpty()) {
             Spacer(modifier = Modifier.height(16.dp))

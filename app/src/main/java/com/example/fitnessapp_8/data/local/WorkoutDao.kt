@@ -3,13 +3,11 @@ package com.example.fitnessapp_8.data.local
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
-// Завдання 2 — @Dao, SQL-запити перевіряються під час компіляції
 @Dao
 interface WorkoutDao {
     @Query("DELETE FROM workouts")
     suspend fun clearAll()
 
-    // Повертає Flow — реактивне оновлення UI при зміні бази (Завдання 2)
     @Query("SELECT * FROM workouts ORDER BY name ASC")
     fun getAllFlow(): Flow<List<WorkoutEntity>>
 
@@ -19,7 +17,6 @@ interface WorkoutDao {
     @Query("SELECT * FROM workouts ORDER BY id ASC")
     fun getAllByDefaultFlow(): Flow<List<WorkoutEntity>>
 
-    // Завдання 3 — запит лише обраних
     @Query("SELECT * FROM workouts WHERE isFavorite = 1 ORDER BY name ASC")
     fun getFavoritesFlow(): Flow<List<WorkoutEntity>>
 
@@ -38,10 +35,17 @@ interface WorkoutDao {
     @Delete
     suspend fun delete(workout: WorkoutEntity)
 
-    // Завдання 3 — оновлення поля isFavorite через @Query
     @Query("UPDATE workouts SET isFavorite = :isFavorite WHERE id = :id")
     suspend fun updateFavorite(id: Int, isFavorite: Boolean)
 
     @Update
     suspend fun update(workout: WorkoutEntity)
+
+    // Завдання 3 — оновлення шляху до фото
+    @Query("UPDATE workouts SET photoPath = :path WHERE id = :id")
+    suspend fun updatePhotoPath(id: Int, path: String)
+
+    // Завдання 4 — оновлення координат
+    @Query("UPDATE workouts SET latitude = :lat, longitude = :lng WHERE id = :id")
+    suspend fun updateLocation(id: Int, lat: Double, lng: Double)
 }

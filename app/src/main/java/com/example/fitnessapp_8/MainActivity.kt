@@ -8,6 +8,7 @@ import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSiz
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -29,8 +30,9 @@ object Routes {
     const val MAIN = "main"
     const val DETAIL = "detail/{workoutId}"
     const val ADD_WORKOUT = "add_workout"
-
     fun detail(id: Int) = "detail/$id"
+    const val MEDIA = "media/{workoutId}"
+    fun media(id: Int) = "media/$id"
 }
 
 class MainActivity : ComponentActivity() {
@@ -85,7 +87,7 @@ fun AppNavigation(
                 repository = repository,
                 prefs = prefs,
                 settingsVm = settingsVm,
-                windowSizeClass = windowSizeClass   // Завдання 1
+                windowSizeClass = windowSizeClass
             )
         }
         composable(
@@ -103,8 +105,34 @@ fun AppNavigation(
             AddWorkoutScreen(
                 navController = navController,
                 repository = repository,
-                windowSizeClass = windowSizeClass   // Завдання 5
+                windowSizeClass = windowSizeClass
             )
+        }
+        composable(
+            route = Routes.MEDIA,
+            arguments = listOf(navArgument("workoutId") { type = NavType.IntType })
+        ) { backStack ->
+            val id = backStack.arguments?.getInt("workoutId") ?: 0
+            // Топ-бар з кнопкою назад
+            Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.primary)
+                        .statusBarsPadding()
+                        .padding(horizontal = 8.dp, vertical = 12.dp)
+                ) {
+                    IconButton(onClick = { navController.popBackStack() }) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Назад",
+                            tint = MaterialTheme.colorScheme.onPrimary)
+                    }
+                    Text("Медіа та локація",
+                        modifier = Modifier.align(Alignment.Center),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onPrimary)
+                }
+                MediaLocationScreen(workoutId = id, repository = repository)
+            }
         }
     }
 }
