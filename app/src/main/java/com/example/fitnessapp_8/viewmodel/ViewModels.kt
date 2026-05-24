@@ -1,9 +1,11 @@
 package com.example.fitnessapp_8.viewmodel
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
-import androidx.compose.remote.creation.compose.state.sin
+import android.location.Location
+import com.google.android.gms.location.Priority
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -12,8 +14,11 @@ import com.example.fitnessapp_8.data.local.WorkoutEntity
 import com.example.fitnessapp_8.data.preferences.UserPreferences
 import com.example.fitnessapp_8.data.remote.WorkoutDto
 import com.example.fitnessapp_8.data.repository.WorkoutRepository
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlin.math.*
 
 class SettingsViewModel(private val prefs: UserPreferences) : ViewModel() {
 
@@ -326,14 +331,12 @@ class DetailViewModel(
 
     init { load() }
 
-    // Завдання 3 — GET by id з мережі (apiId), fallback на Room
     private fun load() {
         viewModelScope.launch {
             _uiState.value = DetailUiState.Loading
             try {
                 val local = repository.getById(workoutId)
                 if (local?.apiId != null) {
-                    // Намагаємося отримати свіжі дані з мережі
                     val dto = repository.fetchById(local.apiId)
                     val fresh = local.copy(
                         name = dto.name,
@@ -357,7 +360,6 @@ class DetailViewModel(
                     _uiState.value = DetailUiState.Error("Тренування не знайдено")
                 }
             } catch (e: Exception) {
-                // Мережева помилка — показуємо кешовані дані
                 val local = repository.getById(workoutId)
                 if (local != null) {
                     val all = repository.getCachedWorkouts().first()
@@ -386,141 +388,134 @@ class DetailViewModel(
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             DetailViewModel(workoutId, repository) as T
     }
+}  // ← ТУТ закривається DetailViewModel
 
-    // ── Стани дозволу ─────────────────────────────────────────────────────────────
-    sealed interface PermissionState {
-        data object Granted  : PermissionState
-        data object Denied   : PermissionState
-        data object Unknown  : PermissionState
+// ── Стани дозволу ────────────────────────────────────────────────────────────
+sealed interface PermissionState {
+    data object Granted : PermissionState
+    data object Denied  : PermissionState
+    data object Unknown : PermissionState
+}
+
+// ── Стан геолокації ───────────────────────────────────────────────────────────
+sealed interface LocationUiState {
+    data object Idle    : LocationUiState
+    data object Loading : LocationUiState
+    data class Success(
+        val latitude: Double,
+        val longitude: Double,
+        val accuracy: Float,
+        val updatedAt: String,
+        val distanceToTarget: Double
+    ) : LocationUiState
+    data class Error(val message: String) : LocationUiState
+}
+
+class LocationViewModel : ViewModel() {
+
+    private val targetLat = 50.4335
+    private val targetLng = 30.5218
+
+    private val _permissionState = MutableStateFlow<PermissionState>(PermissionState.Unknown)
+    val permissionState: StateFlow<PermissionState> = _permissionState.asStateFlow()
+
+    private val _locationState = MutableStateFlow<LocationUiState>(LocationUiState.Idle)
+    val locationState: StateFlow<LocationUiState> = _locationState.asStateFlow()
+
+    fun checkPermission(context: Context) {
+        val granted = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        _permissionState.value = if (granted) PermissionState.Granted else PermissionState.Denied
     }
 
-    // Стан геолокації
-    sealed interface LocationUiState {
-        data object Idle    : LocationUiState
-        data object Loading : LocationUiState
-        data class Success(
-            val latitude: Double,
-            val longitude: Double,
-            val accuracy: Float,
-            val updatedAt: String,
-            val distanceToTarget: Double  // км до фіксованої точки
-        ) : LocationUiState
-        data class Error(val message: String) : LocationUiState
+    fun onPermissionResult(granted: Boolean) {
+        _permissionState.value = if (granted) PermissionState.Granted else PermissionState.Denied
     }
 
-    // Завдання 4 — ViewModel геолокації
-    class LocationViewModel : ViewModel() {
-
-        // Фіксована точка — Олімпійський стадіон, Київ (логічно пов'язано з фітнес-тематикою)
-        private val targetLat = 50.4335
-        private val targetLng = 30.5218
-
-        private val _permissionState = MutableStateFlow<PermissionState>(PermissionState.Unknown)
-        val permissionState: StateFlow<PermissionState> = _permissionState.asStateFlow()
-
-        private val _locationState = MutableStateFlow<LocationUiState>(LocationUiState.Idle)
-        val locationState: StateFlow<LocationUiState> = _locationState.asStateFlow()
-
-        // Завдання 2 — перевірка поточного стану дозволу
-        fun checkPermission(context: Context) {
-            val granted = ContextCompat.checkSelfPermission(
-                context, Manifest.permission.ACCESS_FINE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-            _permissionState.value = if (granted) PermissionState.Granted else PermissionState.Denied
-        }
-
-        fun onPermissionResult(granted: Boolean) {
-            _permissionState.value = if (granted) PermissionState.Granted else PermissionState.Denied
-        }
-
-        // Завдання 4 — отримання поточної локації
-        @SuppressLint("MissingPermission")
-        fun fetchLocation(context: Context) {
-            _locationState.value = LocationUiState.Loading
-            val client = LocationServices.getFusedLocationProviderClient(context)
-            val token = CancellationTokenSource()
-            client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, token.token)
-                .addOnSuccessListener { location: Location? ->
-                    if (location != null) {
-                        val dist = haversine(location.latitude, location.longitude, targetLat, targetLng)
-                        val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
-                            .format(java.util.Date(location.time))
-                        _locationState.value = LocationUiState.Success(
-                            latitude = location.latitude,
-                            longitude = location.longitude,
-                            accuracy = location.accuracy,
-                            updatedAt = time,
-                            distanceToTarget = dist
-                        )
-                    } else {
-                        _locationState.value = LocationUiState.Error("Не вдалося отримати локацію")
-                    }
-                }
-                .addOnFailureListener { e ->
-                    _locationState.value = LocationUiState.Error(e.message ?: "Помилка GPS")
-                }
-        }
-
-        // Відстань між двома координатами (формула Гаверсинуса)
-        private fun haversine(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
-            val r = 6371.0
-            val dLat = Math.toRadians(lat2 - lat1)
-            val dLng = Math.toRadians(lng2 - lng1)
-            val a = sin(dLat / 2).pow(2) +
-                    cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLng / 2).pow(2)
-            return r * 2 * atan2(sqrt(a), sqrt(1 - a))
-        }
-    }
-
-    // Стан камери/галереї
-    sealed interface CameraUiState {
-        data object Idle    : CameraUiState
-        data object Loading : CameraUiState
-        data class  Success(val photoPath: String) : CameraUiState
-        data class  Error(val message: String)     : CameraUiState
-    }
-
-    // Завдання 3 — ViewModel для фото
-    class CameraViewModel(private val repository: WorkoutRepository) : ViewModel() {
-
-        private val _permissionState = MutableStateFlow<PermissionState>(PermissionState.Unknown)
-        val permissionState: StateFlow<PermissionState> = _permissionState.asStateFlow()
-
-        private val _cameraState = MutableStateFlow<CameraUiState>(CameraUiState.Idle)
-        val cameraState: StateFlow<CameraUiState> = _cameraState.asStateFlow()
-
-        fun checkPermission(context: Context) {
-            val granted = ContextCompat.checkSelfPermission(
-                context, Manifest.permission.CAMERA
-            ) == PackageManager.PERMISSION_GRANTED
-            _permissionState.value = if (granted) PermissionState.Granted else PermissionState.Denied
-        }
-
-        fun onPermissionResult(granted: Boolean) {
-            _permissionState.value = if (granted) PermissionState.Granted else PermissionState.Denied
-        }
-
-        // Завдання 3 — збереження захопленого фото через Repository
-        fun savePhoto(context: Context, workoutId: Int, bytes: ByteArray) {
-            viewModelScope.launch {
-                _cameraState.value = CameraUiState.Loading
-                try {
-                    val path = repository.savePhoto(context, workoutId, bytes)
-                    _cameraState.value = CameraUiState.Success(path)
-                } catch (e: Exception) {
-                    _cameraState.value = CameraUiState.Error(e.message ?: "Помилка збереження фото")
+    @SuppressLint("MissingPermission")
+    fun fetchLocation(context: Context) {
+        _locationState.value = LocationUiState.Loading
+        val client = LocationServices.getFusedLocationProviderClient(context)
+        val token = CancellationTokenSource()
+        client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, token.token)
+            .addOnSuccessListener { location: Location? ->
+                if (location != null) {
+                    val dist = haversine(location.latitude, location.longitude, targetLat, targetLng)
+                    val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+                        .format(java.util.Date(location.time))
+                    _locationState.value = LocationUiState.Success(
+                        latitude = location.latitude,
+                        longitude = location.longitude,
+                        accuracy = location.accuracy,
+                        updatedAt = time,
+                        distanceToTarget = dist
+                    )
+                } else {
+                    _locationState.value = LocationUiState.Error("Не вдалося отримати локацію")
                 }
             }
-        }
+            .addOnFailureListener { e ->
+                _locationState.value = LocationUiState.Error(e.message ?: "Помилка GPS")
+            }
+    }
 
-        fun loadExistingPhoto(path: String?) {
-            _cameraState.value = if (path != null) CameraUiState.Success(path) else CameraUiState.Idle
-        }
+    private fun haversine(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+        val r = 6371.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLng = Math.toRadians(lng2 - lng1)
+        val a = sin(dLat / 2).pow(2) +
+                cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLng / 2).pow(2)
+        return r * 2 * atan2(sqrt(a), sqrt(1 - a))
+    }
+}
 
-        class Factory(private val repository: WorkoutRepository) : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                CameraViewModel(repository) as T
+// ── Стан камери ───────────────────────────────────────────────────────────────
+sealed interface CameraUiState {
+    data object Idle    : CameraUiState
+    data object Loading : CameraUiState
+    data class Success(val photoPath: String) : CameraUiState
+    data class Error(val message: String)     : CameraUiState
+}
+
+class CameraViewModel(private val repository: WorkoutRepository) : ViewModel() {
+
+    private val _permissionState = MutableStateFlow<PermissionState>(PermissionState.Unknown)
+    val permissionState: StateFlow<PermissionState> = _permissionState.asStateFlow()
+
+    private val _cameraState = MutableStateFlow<CameraUiState>(CameraUiState.Idle)
+    val cameraState: StateFlow<CameraUiState> = _cameraState.asStateFlow()
+
+    fun checkPermission(context: Context) {
+        val granted = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        _permissionState.value = if (granted) PermissionState.Granted else PermissionState.Denied
+    }
+
+    fun onPermissionResult(granted: Boolean) {
+        _permissionState.value = if (granted) PermissionState.Granted else PermissionState.Denied
+    }
+
+    fun savePhoto(context: Context, workoutId: Int, bytes: ByteArray) {
+        viewModelScope.launch {
+            _cameraState.value = CameraUiState.Loading
+            try {
+                val path = repository.savePhoto(context, workoutId, bytes)
+                _cameraState.value = CameraUiState.Success(path)
+            } catch (e: Exception) {
+                _cameraState.value = CameraUiState.Error(e.message ?: "Помилка збереження фото")
+            }
         }
+    }
+
+    fun loadExistingPhoto(path: String?) {
+        _cameraState.value = if (path != null) CameraUiState.Success(path) else CameraUiState.Idle
+    }
+
+    class Factory(private val repository: WorkoutRepository) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            CameraViewModel(repository) as T
     }
 }

@@ -22,8 +22,16 @@ import com.example.fitnessapp_8.data.repository.WorkoutRepository
 import com.example.fitnessapp_8.ui.*
 import com.example.fitnessapp_8.ui.theme.AppTheme
 import com.example.fitnessapp_8.viewmodel.SettingsViewModel
-import kotlinx.coroutines.launch
-
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 object Routes {
     const val ONBOARDING = "onboarding"
     const val ENTER_NAME = "enter_name"

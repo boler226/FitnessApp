@@ -6,6 +6,7 @@ import com.example.fitnessapp_8.data.local.WorkoutEntity
 import com.example.fitnessapp_8.data.remote.FitnessApiService
 import com.example.fitnessapp_8.data.remote.WorkoutDto
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import java.io.File
 
 class WorkoutRepository(
@@ -24,10 +25,29 @@ class WorkoutRepository(
 
     suspend fun fetchAllAndCache(): List<WorkoutEntity> {
         val dtos = api.getAll()
-        val entities = dtos.map { it.toEntity() }
-        dao.clearAll()
-        dao.insertAll(entities)
-        return entities
+        // Зберігаємо існуючі записи щоб не втратити id
+        val existing = dao.getAllByDefaultFlow().first()
+        val existingByApiId = existing.associateBy { it.apiId }
+
+        val entities = dtos.map { dto ->
+            val old = existingByApiId[dto.id]
+            WorkoutEntity(
+                // Якщо запис вже є — зберігаємо його id
+                id = old?.id ?: 0,
+                name = dto.name,
+                category = dto.category,
+                duration = dto.duration,
+                calories = dto.calories,
+                description = dto.description ?: "",
+                isFavorite = old?.isFavorite ?: (dto.isFavorite ?: false),
+                apiId = dto.id,
+                photoPath = old?.photoPath,
+                latitude = old?.latitude,
+                longitude = old?.longitude
+            )
+        }
+        dao.insertAll(entities)  // REPLACE по id — не видаляє інші записи
+        return dao.getAllByDefaultFlow().first()
     }
 
     suspend fun fetchById(apiId: String): WorkoutDto = api.getById(apiId)

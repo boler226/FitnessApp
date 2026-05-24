@@ -1,6 +1,5 @@
 package com.example.fitnessapp_8.ui
 
-
 import android.Manifest
 import android.content.Intent
 import android.graphics.BitmapFactory
@@ -27,16 +26,19 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.fitnessapp_8.data.repository.WorkoutRepository
-import com.example.fitnessapp_8.viewmodel.DetailViewModel
+import com.example.fitnessapp_8.viewmodel.CameraUiState
+import com.example.fitnessapp_8.viewmodel.CameraViewModel
+import com.example.fitnessapp_8.viewmodel.LocationUiState
+import com.example.fitnessapp_8.viewmodel.LocationViewModel
+import com.example.fitnessapp_8.viewmodel.PermissionState
 import java.io.File
 
-// Завдання 2, 3, 4 — екран камери та геолокації
 @Composable
 fun MediaLocationScreen(
     workoutId: Int,
     repository: WorkoutRepository,
-    cameraVm: DetailViewModel.CameraViewModel = viewModel(factory = DetailViewModel.CameraViewModel.Factory(repository)),
-    locationVm: DetailViewModel.LocationViewModel = viewModel()
+    cameraVm: CameraViewModel = viewModel(factory = CameraViewModel.Factory(repository)),
+    locationVm: LocationViewModel = viewModel()
 ) {
     val context = LocalContext.current
 
@@ -45,16 +47,13 @@ fun MediaLocationScreen(
     val locationPermState by locationVm.permissionState.collectAsStateWithLifecycle()
     val locationState by locationVm.locationState.collectAsStateWithLifecycle()
 
-    // Завдання 2 — перевірка дозволів при старті
     LaunchedEffect(Unit) {
         cameraVm.checkPermission(context)
         locationVm.checkPermission(context)
-        // Завантажуємо наявне фото якщо є
         val workout = repository.getById(workoutId)
         cameraVm.loadExistingPhoto(workout?.photoPath)
     }
 
-    // Лаунчери дозволів
     val cameraPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { cameraVm.onPermissionResult(it) }
@@ -63,7 +62,6 @@ fun MediaLocationScreen(
         ActivityResultContracts.RequestPermission()
     ) { locationVm.onPermissionResult(it) }
 
-    // Завдання 3 — лаунчер камери (TakePicturePreview повертає Bitmap)
     val cameraLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicturePreview()
     ) { bitmap ->
@@ -82,13 +80,12 @@ fun MediaLocationScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Секція камери
+        // ── Секція камери ─────────────────────────────────────────────
         SectionCard(title = "Фото тренування", icon = Icons.Default.CameraAlt) {
             when (cameraPermState) {
-                // Завдання 2 — дозвіл надано
-                is DetailViewModel.PermissionState.Granted -> {
+                is PermissionState.Granted -> {
                     when (val cs = cameraState) {
-                        is DetailViewModel.CameraUiState.Idle -> {
+                        is CameraUiState.Idle -> {
                             Button(
                                 onClick = { cameraLauncher.launch(null) },
                                 modifier = Modifier.fillMaxWidth()
@@ -98,14 +95,13 @@ fun MediaLocationScreen(
                                 Text("Зробити фото")
                             }
                         }
-                        is DetailViewModel.CameraUiState.Loading -> {
+                        is CameraUiState.Loading -> {
                             Box(modifier = Modifier.fillMaxWidth(),
                                 contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator()
                             }
                         }
-                        is DetailViewModel.CameraUiState.Success -> {
-                            // Завдання 3 — відображення збереженого фото
+                        is CameraUiState.Success -> {
                             val file = File(cs.photoPath)
                             if (file.exists()) {
                                 val bitmap = BitmapFactory.decodeFile(cs.photoPath)
@@ -130,19 +126,18 @@ fun MediaLocationScreen(
                                 Text("Перефотографувати")
                             }
                         }
-                        is DetailViewModel.CameraUiState.Error -> {
+                        is CameraUiState.Error -> {
                             Text(cs.message,
                                 color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.bodySmall)
-                            Button(onClick = { cameraLauncher.launch(null) },
-                                modifier = Modifier.fillMaxWidth()) {
-                                Text("Спробувати знову")
-                            }
+                            Button(
+                                onClick = { cameraLauncher.launch(null) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Спробувати знову") }
                         }
                     }
                 }
-                // Завдання 2 — дозвіл відхилено
-                is DetailViewModel.PermissionState.Denied -> {
+                is PermissionState.Denied -> {
                     PermissionDeniedBlock(
                         message = "Доступ до камери потрібен для фотографування тренувань.",
                         onRequestPermission = {
@@ -157,7 +152,7 @@ fun MediaLocationScreen(
                         }
                     )
                 }
-                is DetailViewModel.PermissionState.Unknown -> {
+                is PermissionState.Unknown -> {
                     Button(
                         onClick = { cameraPermLauncher.launch(Manifest.permission.CAMERA) },
                         modifier = Modifier.fillMaxWidth()
@@ -166,13 +161,12 @@ fun MediaLocationScreen(
             }
         }
 
-        // Секція геолокації
+        // ── Секція геолокації ─────────────────────────────────────────
         SectionCard(title = "Геолокація", icon = Icons.Default.LocationOn) {
             when (locationPermState) {
-                // Завдання 2 — дозвіл надано
-                is DetailViewModel.PermissionState.Granted -> {
+                is PermissionState.Granted -> {
                     when (val ls = locationState) {
-                        is DetailViewModel.LocationUiState.Idle -> {
+                        is LocationUiState.Idle -> {
                             Button(
                                 onClick = { locationVm.fetchLocation(context) },
                                 modifier = Modifier.fillMaxWidth()
@@ -182,7 +176,7 @@ fun MediaLocationScreen(
                                 Text("Визначити локацію")
                             }
                         }
-                        is DetailViewModel.LocationUiState.Loading -> {
+                        is LocationUiState.Loading -> {
                             Box(modifier = Modifier.fillMaxWidth(),
                                 contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator()
@@ -191,8 +185,7 @@ fun MediaLocationScreen(
                                     style = MaterialTheme.typography.bodySmall)
                             }
                         }
-                        // Завдання 4 — відображення координат, точності, часу, відстані
-                        is DetailViewModel.LocationUiState.Success -> {
+                        is LocationUiState.Success -> {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 LocationInfoRow("Широта", "%.6f".format(ls.latitude))
                                 LocationInfoRow("Довгота", "%.6f".format(ls.longitude))
@@ -213,7 +206,7 @@ fun MediaLocationScreen(
                                 }
                             }
                         }
-                        is DetailViewModel.LocationUiState.Error -> {
+                        is LocationUiState.Error -> {
                             Text(ls.message,
                                 color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.bodySmall)
@@ -224,8 +217,7 @@ fun MediaLocationScreen(
                         }
                     }
                 }
-                // Завдання 2 — дозвіл відхилено
-                is DetailViewModel.PermissionState.Denied -> {
+                is PermissionState.Denied -> {
                     PermissionDeniedBlock(
                         message = "Доступ до геолокації потрібен для визначення місця тренування.",
                         onRequestPermission = {
@@ -240,7 +232,7 @@ fun MediaLocationScreen(
                         }
                     )
                 }
-                is DetailViewModel.PermissionState.Unknown -> {
+                is PermissionState.Unknown -> {
                     Button(
                         onClick = {
                             locationPermLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -253,18 +245,22 @@ fun MediaLocationScreen(
     }
 }
 
-// Допоміжні компоненти
-
 @Composable
-fun SectionCard(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable ColumnScope.() -> Unit) {
+fun SectionCard(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    content: @Composable ColumnScope.() -> Unit
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(2.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
@@ -280,9 +276,12 @@ fun SectionCard(title: String, icon: androidx.compose.ui.graphics.vector.ImageVe
     }
 }
 
-// Завдання 2 — блок відхиленого дозволу з кнопкою "Перейти в налаштування"
 @Composable
-fun PermissionDeniedBlock(message: String, onRequestPermission: () -> Unit, onOpenSettings: () -> Unit) {
+fun PermissionDeniedBlock(
+    message: String,
+    onRequestPermission: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Icon(Icons.Default.Warning, contentDescription = null,
