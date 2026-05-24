@@ -329,7 +329,9 @@ class DetailViewModel(
     private val _uiState = MutableStateFlow<DetailUiState>(DetailUiState.Loading)
     val uiState: StateFlow<DetailUiState> = _uiState.asStateFlow()
 
-    init { load() }
+    init {
+        load()
+    }
 
     private fun load() {
         viewModelScope.launch {
@@ -374,7 +376,9 @@ class DetailViewModel(
         }
     }
 
-    fun retry() { load() }
+    fun retry() {
+        load()
+    }
 
     fun toggleFavorite(workout: WorkoutEntity) = viewModelScope.launch {
         repository.toggleFavorite(workout.id, !workout.isFavorite)
@@ -388,16 +392,16 @@ class DetailViewModel(
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             DetailViewModel(workoutId, repository) as T
     }
-}  // ← ТУТ закривається DetailViewModel
+}
 
-// ── Стани дозволу ────────────────────────────────────────────────────────────
+//Стани дозволу
 sealed interface PermissionState {
     data object Granted : PermissionState
     data object Denied  : PermissionState
     data object Unknown : PermissionState
 }
 
-// ── Стан геолокації ───────────────────────────────────────────────────────────
+// Стан геолокації
 sealed interface LocationUiState {
     data object Idle    : LocationUiState
     data object Loading : LocationUiState
@@ -470,7 +474,7 @@ class LocationViewModel : ViewModel() {
     }
 }
 
-// ── Стан камери ───────────────────────────────────────────────────────────────
+// Стан камери
 sealed interface CameraUiState {
     data object Idle    : CameraUiState
     data object Loading : CameraUiState
