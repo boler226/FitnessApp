@@ -1,5 +1,9 @@
 package com.example.fitnessapp_8.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -237,7 +241,8 @@ fun ListTab(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 // Завдання 1 — AnimatedVisibility для кожного елемента
-                                items(workouts, key = { it.apiId ?: it.id }) { workout ->
+                                items(workouts, key = { it.id })
+                                { workout ->
                                     AnimatedWorkoutCard(
                                         workout = workout,
                                         onClick = { selectedId = workout.id },
@@ -285,7 +290,8 @@ fun ListTab(
                                 start = 16.dp, end = 16.dp, top = 4.dp, bottom = 80.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(workouts, key = { it.apiId ?: it.id }) { workout ->
+                            items(workouts, key = { it.id })
+                            { workout ->
                                 AnimatedWorkoutCard(
                                     workout = workout,
                                     onClick = { onItemClick(workout.id) },
@@ -413,7 +419,7 @@ fun WorkoutListCard(
     onClick: () -> Unit,
     onFavoriteClick: () -> Unit,
     onDeleteClick: () -> Unit = {},
-    onLongClick: () -> Unit = {},   // Завдання 5
+    onLongClick: () -> Unit = {},
     isSelected: Boolean = false
 ) {
     val categoryColor = FitnessColors.forCategory(workout.category)
@@ -425,7 +431,7 @@ fun WorkoutListCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            // Завдання 5 — long press детектор
+            .semantics(mergeDescendants = true) {}  // Завдання 4
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { onClick() },
@@ -447,8 +453,13 @@ fun WorkoutListCard(
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.FitnessCenter, contentDescription = null,
-                    tint = categoryColor, modifier = Modifier.size(26.dp))
+                Icon(
+                    Icons.Default.FitnessCenter,
+                    // Завдання 4 — contentDescription для іконки категорії
+                    contentDescription = "Категорія ${workout.category}",
+                    tint = categoryColor,
+                    modifier = Modifier.size(26.dp)
+                )
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -459,17 +470,37 @@ fun WorkoutListCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(onClick = onFavoriteClick) {
+            IconButton(
+                onClick = onFavoriteClick,
+                modifier = Modifier.semantics {
+                    // Завдання 4 — роль і опис для кнопки обраного
+                    role = Role.Button
+                    contentDescription = if (workout.isFavorite)
+                        "Прибрати ${workout.name} з обраних"
+                    else
+                        "Додати ${workout.name} до обраних"
+                }
+            ) {
                 Icon(
                     if (workout.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
-                    contentDescription = "Обране",
+                    contentDescription = null,  // null бо описано у батьківському semantics
                     tint = if (workout.isFavorite) MaterialTheme.colorScheme.tertiary
                     else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            IconButton(onClick = onDeleteClick) {
-                Icon(Icons.Default.Delete, contentDescription = "Видалити",
-                    tint = MaterialTheme.colorScheme.error)
+            IconButton(
+                onClick = onDeleteClick,
+                modifier = Modifier.semantics {
+                    // Завдання 4 — роль і опис для кнопки видалення
+                    role = Role.Button
+                    contentDescription = "Видалити тренування ${workout.name}"
+                }
+            ) {
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
             }
         }
     }

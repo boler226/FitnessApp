@@ -48,4 +48,7 @@ interface WorkoutDao {
     // Завдання 4 — оновлення координат
     @Query("UPDATE workouts SET latitude = :lat, longitude = :lng WHERE id = :id")
     suspend fun updateLocation(id: Int, lat: Double, lng: Double)
+
+    @Delete
+    suspend fun deleteAll(workouts: List<WorkoutEntity>)
 }

@@ -25,14 +25,12 @@ class WorkoutRepository(
 
     suspend fun fetchAllAndCache(): List<WorkoutEntity> {
         val dtos = api.getAll()
-        // Зберігаємо існуючі записи щоб не втратити id
         val existing = dao.getAllByDefaultFlow().first()
         val existingByApiId = existing.associateBy { it.apiId }
 
         val entities = dtos.map { dto ->
             val old = existingByApiId[dto.id]
             WorkoutEntity(
-                // Якщо запис вже є — зберігаємо його id
                 id = old?.id ?: 0,
                 name = dto.name,
                 category = dto.category,
@@ -46,7 +44,17 @@ class WorkoutRepository(
                 longitude = old?.longitude
             )
         }
-        dao.insertAll(entities)  // REPLACE по id — не видаляє інші записи
+        dao.insertAll(entities)
+
+        // ── Видаляємо старі API-записи яких більше немає на сервері ──
+        val freshApiIds = dtos.map { it.id }.toSet()
+        val staleApiRecords = existing.filter {
+            it.apiId != null && it.apiId !in freshApiIds
+        }
+        if (staleApiRecords.isNotEmpty()) {
+            dao.deleteAll(staleApiRecords)
+        }
+
         return dao.getAllByDefaultFlow().first()
     }
 
